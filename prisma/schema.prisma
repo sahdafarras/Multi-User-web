@@ -1,0 +1,201 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// MODEL USER (sesuai modul)
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  password      String?
+  role          String    @default("user") // "admin" atau "user"
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  emailVerified DateTime?
+  image         String?
+
+  // Relations untuk NextAuth
+  accounts      Account[]
+  sessions      Session[]
+  
+  // Relations untuk fitur Glimzy
+  products      Product[]
+  transactions  Transaction[]
+  favorites     Favorite[]
+  reviews       Review[]
+  cart          Cart[]
+
+  @@map("users")
+}
+
+// MODEL untuk NextAuth
+model Account {
+  id                String  @id @default(cuid())
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  userId            String
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  expires      DateTime
+  userId       String
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+// MODEL PRODUCT (Perhiasan)
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String
+  price       Float
+  category    String   // "kalung", "cincin", "gelang", "anting", "liontin"
+  material    String   // "emas", "perak", "rose gold", "platinum"
+  stock       Int      @default(0)
+  images      String[] // array URL gambar
+  isFeatured  Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  
+  // Foreign Keys
+  sellerId    String
+  
+  // Relations
+  seller      User       @relation(fields: [sellerId], references: [id])
+  favorites   Favorite[]
+  reviews     Review[]
+  cartItems   CartItem[]
+  transactionItems TransactionItem[]
+
+  @@map("products")
+}
+
+// MODEL FAVORITE (Wishlist)
+model Favorite {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  
+  userId    String
+  productId String
+  
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("favorites")
+}
+
+// MODEL REVIEW
+model Review {
+  id        String   @id @default(cuid())
+  rating    Int      // 1-5
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at")
+  
+  userId    String
+  productId String
+  
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+// MODEL CART (Keranjang)
+model Cart {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  quantity  Int      @default(1)
+  
+  cartId    String
+  productId String
+  
+  cart      Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, productId])
+  @@map("cart_items")
+}
+
+// MODEL TRANSACTION
+model Transaction {
+  id              String   @id @default(cuid())
+  invoiceNumber   String   @unique
+  status          String   @default("pending") // pending, paid, processed, shipped, delivered, cancelled
+  totalAmount     Float
+  subtotal        Float
+  shippingCost    Float    @default(0)
+  tax             Float    @default(0)
+  paymentMethod   String?  // midtrans, transfer_bank, etc
+  paymentProof    String?  // URL bukti transfer
+  shippingAddress String
+  phoneNumber     String?
+  notes           String?
+  paidAt          DateTime?
+  shippedAt       DateTime?
+  deliveredAt     DateTime?
+  cancelledAt     DateTime?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  
+  // Midtrans payment
+  midtransOrderId String?
+  midtransStatus  String?
+  
+  userId          String
+  user            User            @relation(fields: [userId], references: [id])
+  items           TransactionItem[]
+
+  @@map("transactions")
+}
+
+model TransactionItem {
+  id            String   @id @default(cuid())
+  quantity      Int
+  price         Float    // harga saat checkout
+  
+  transactionId String
+  productId     String
+  
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  product       Product     @relation(fields: [productId], references: [id])
+
+  @@map("transaction_items")
+}
